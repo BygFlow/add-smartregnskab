@@ -1,3 +1,4 @@
+import { proInvoicePdf } from "./pro-sales-original";
 import type { Express, Request, Response, NextFunction } from "express";
 import { randomBytes } from "crypto";
 import QRCode from "qrcode";
@@ -1451,7 +1452,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const company = await storage.getCompany(cid);
     const cust = await storage.getCustomer(inv.customerId, cid);
     if (!company || !cust) return res.status(400).json({ error: "Manglende stamdata til fakturaen." });
-    const pdf = await invoicePdf(company, cust, inv, await storage.getInvoiceItems(inv.id));
+    let original: Buffer | null;
+    try { original = await proInvoicePdf(cid, inv.id); }
+    catch { return res.status(409).json({error:"Den arkiverede original kunne ikke kontrolleres."}); }
+    const pdf = original ?? await invoicePdf(company, cust, inv, await storage.getInvoiceItems(inv.id));
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="faktura-${inv.invoiceNumber}.pdf"`);
     res.send(pdf);
@@ -7948,7 +7953,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!doc) return res.status(404).json({ error: "Bilag ikke fundet" });
     if (doc.status === "papirkurv") return res.status(409).json({ error: "Gendan bilaget fra papirkurven først." });
     if (!doc.storageKey) return res.status(400).json({ error: "Et filnavn alene er ikke et gyldigt bilag. Upload PDF eller billede først." });
-    if (doc.matchedVoucherId) return res.status(409).json({ error: "Bilaget er allerede konverteret." });
+    if (doc.postedJournalEntryId || doc.matchedVoucherId || doc.source === "smartdrift_pro") return res.status(409).json({ error: "Bilaget er allerede knyttet til en postering." });
     const voucher = await storage.insert("vouchers", {
       companyId: tenantId(req), voucherNumber: `DOC-${doc.id}`,
       supplier: doc.supplier || "Ukendt", date: doc.invoiceDate || nowIso().substring(0, 10),
