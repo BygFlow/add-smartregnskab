@@ -1,3 +1,4 @@
+import {proCapability,receiveProOriginal} from "./pro-sales-original";
 import type { Express, Request, Response, NextFunction } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -475,7 +476,12 @@ export function registerPublicAddConnectRoutes(app: Express) {
   app.get("/api/add-connect/status", requireAddConnect("read"), async (req: AddConnectRequest, res) => {
     const auth = req.addConnect!;
     const company = db.select().from(companies).where(eq(companies.id, auth.companyId)).get();
-    res.json({ ok: true, product: "add_smartregnskab", company: company ? { id: company.id, name: company.name, cvr: company.cvr } : null, scopes: auth.scopes, capabilities: ["add_launch.atomic_sync.v1", "add_launch.bank_import.v1", "add_launch.documents.v1"] });
+    res.json({ ok: true, product: "add_smartregnskab", company: company ? { id: company.id, name: company.name, cvr: company.cvr } : null, scopes: auth.scopes, capabilities: [proCapability, "add_launch.atomic_sync.v1", "add_launch.bank_import.v1", "add_launch.documents.v1"] });
+  });
+
+  app.post("/api/add-connect/pro-sales-original", requireAddConnect("write"), async (req: AddConnectRequest, res) => {
+    try { res.json(await receiveProOriginal(req.addConnect!.companyId, req.body)); }
+    catch { res.status(409).json({ ok:false, error:"Kontrollér virksomhed, bogført salgsfaktura og original PDF." }); }
   });
 
   app.post("/api/add-connect/documents", requireAddConnect("write"), async (req: AddConnectRequest, res) => {
