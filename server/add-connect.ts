@@ -326,6 +326,8 @@ export function upsertAddConnectInvoice(companyId: number, sourceProduct: string
         || Math.abs(existing.netAmount - netAmount) > 0.01
         || Math.abs(existing.vatAmount - vatAmount) > 0.01
         || Math.abs(existing.totalAmount - totalAmount) > 0.01;
+      if (sourceProduct === "smartdrift_pro" && (Number(existing.paidAmount || 0) !== paidAmount || existing.status !== status))
+        throw new Error("Opdatér betalinger særskilt efter genindlæsning af saldoen.");
       if (changed) throw new Error(`Bogført faktura ${invoiceNumber} kan ikke ændres gennem ADD Connect. Opret en kreditnota eller en ny faktura.`);
       if (status === "kladde" || status === "annulleret") throw new Error(`Bogført faktura ${invoiceNumber} kan ikke føres tilbage til ${status}.`);
     }
@@ -423,6 +425,13 @@ function updatePayment(companyId: number, sourceProduct: string, payload: any) {
   )).get();
   if (!target) throw new Error("Den synkroniserede faktura findes ikke længere.");
   if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > target.totalAmount + 0.001) throw new Error("Betalingsbeløbet er ugyldigt.");
+  if (sourceProduct === "smartdrift_pro" && (
+    !BOOKABLE_INVOICE_STATUSES.has(target.status) || paidAmount < Number(target.paidAmount || 0) ||
+    !Number.isSafeInteger(Math.round(paidAmount*100)) || Math.abs(Math.round(paidAmount*100)/100-paidAmount)>1e-7 ||
+    payload.previousPaidAmount !== undefined && payload.previousPaidAmount !== Number(target.paidAmount || 0) ||
+    payload.expectedTotal !== undefined && payload.expectedTotal !== target.totalAmount ||
+    payload.invoiceNumber !== undefined && payload.invoiceNumber !== target.invoiceNumber
+  )) throw new Error("Betalingsgrundlaget er ændret. Hent saldoen igen.");
   if (sourceProduct === "add_launch" && !BOOKABLE_INVOICE_STATUSES.has(target.status)) throw new Error("Betalingsstatus kræver en udstedt faktura.");
   return db.update(invoices).set({
     paidAmount,

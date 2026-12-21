@@ -51,6 +51,7 @@ test("Pro sales originals stay tied to a single posted sale and create no journa
   };
   await assert.rejects(receiveProOriginal(id,original(null)));
   const issued=upsertAddConnectInvoice(id,"smartdrift_pro",payload("sendt"));
+  assert.throws(()=>upsertAddConnectInvoice(id,"smartdrift_pro",payload("betalt")));
   const count=()=>db.select().from(journalEntries).where(eq(journalEntries.companyId,id)).all().length;
   const before=count();
   const receipts=await Promise.all([receiveProOriginal(id,original(null)),receiveProOriginal(id,original(null))]);
